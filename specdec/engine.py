@@ -183,10 +183,19 @@ class SpeculativeEngine:
         base_tps = (total_tokens / (total_base_ms / 1000.0)) if total_base_ms > 0 else 0.0
         speedup = total_base_ms / max(1e-6, total_spec_ms)
         
-        # Theoretical speedup bound from Leviathan et al. eq (1 - (1-alpha)^(gamma+1)) / ((1-alpha)*(1 + gamma * c))
+        # Theoretical speedup bound from Leviathan et al. (2023)
+        # Expected tokens = 1 + alpha * (1 - alpha^gamma) / (1 - alpha)
+        # Time = gamma * draft_ms + target_ms * (1 + 0.05 * gamma)
+        # Baseline time = Expected tokens * target_ms
         c = self.draft_ms / self.target_ms
         alpha = acc_rate
-        theor_speedup = (1.0 - (1.0 - alpha)**(self.gamma + 1)) / max(1e-6, (1.0 - alpha) * (1.0 + self.gamma * c))
+        if alpha >= 0.999:
+            exp_tokens = self.gamma + 1.0
+        elif alpha > 0.0:
+            exp_tokens = 1.0 + (alpha * (1.0 - math.pow(alpha, self.gamma))) / (1.0 - alpha)
+        else:
+            exp_tokens = 1.0
+        theor_speedup = (exp_tokens * self.target_ms) / (self.gamma * self.draft_ms + self.target_ms * (1.0 + 0.05 * self.gamma))
 
         return SpeculativeRunResult(
             total_tokens_generated=total_tokens,
