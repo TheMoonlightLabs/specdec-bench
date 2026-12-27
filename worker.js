@@ -158,12 +158,15 @@ Response:
         const alpha = Math.min(1.0, Math.max(0.0, body.acceptance_rate !== undefined ? body.acceptance_rate : 0.70));
 
         const c = draft_ms / target_ms;
-        // Expected tokens per step: E[tokens] = (1 - (1-alpha)^(gamma+1)) / (1-alpha)
-        let expected_tokens = 0;
+        // Exact Leviathan et al. (2023) Theorem 1:
+        // Draft tokens accepted: sum_{i=1}^gamma alpha^i = alpha * (1 - alpha^gamma) / (1 - alpha)
+        // Every step produces accepted tokens + 1 extra token (either correction token or target bonus token).
+        let expected_tokens = 1.0;
         if (alpha >= 0.999) {
           expected_tokens = gamma + 1;
-        } else {
-          expected_tokens = (1.0 - Math.pow(1.0 - alpha, gamma + 1)) / (1.0 - alpha);
+        } else if (alpha > 0.0) {
+          const expected_accepted = (alpha * (1.0 - Math.pow(alpha, gamma))) / (1.0 - alpha);
+          expected_tokens = 1.0 + expected_accepted;
         }
 
         const step_time = gamma * draft_ms + target_ms * (1.0 + 0.05 * gamma);
@@ -173,6 +176,21 @@ Response:
         const spec_tps = (expected_tokens / (step_time / 1000.0));
         const base_tps = (1.0 / (target_ms / 1000.0));
 
+        // Optimal gamma calculation: find integer gamma in 1..10 maximizing effective_speedup
+        let optimal_gamma = 1;
+        let max_speedup = 0.0;
+        for (let g = 1; g <= 10; g++) {
+          let g_tokens = 1.0;
+          if (alpha >= 0.999) g_tokens = g + 1;
+          else if (alpha > 0.0) g_tokens = 1.0 + (alpha * (1.0 - Math.pow(alpha, g))) / (1.0 - alpha);
+          const g_time = g * draft_ms + target_ms * (1.0 + 0.05 * g);
+          const sp = (g_tokens * target_ms) / g_time;
+          if (sp > max_speedup) {
+            max_speedup = sp;
+            optimal_gamma = g;
+          }
+        }
+
         return new Response(JSON.stringify({
           inputs: { target_ms, draft_ms, gamma, acceptance_rate: alpha },
           metrics: {
@@ -181,6 +199,8 @@ Response:
             spec_tokens_per_sec: Number(spec_tps.toFixed(2)),
             base_tokens_per_sec: Number(base_tps.toFixed(2)),
             breakeven_acceptance_rate: Number((c / (1.0 - c)).toFixed(3)),
+            optimal_gamma,
+            optimal_gamma_speedup: Number(max_speedup.toFixed(3)),
             is_beneficial: effective_speedup > 1.0
           }
         }, null, 2), {
