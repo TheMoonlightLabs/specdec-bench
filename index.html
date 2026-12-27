@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecDec Explorer — Speculative Decoding Telemetry &amp; Simulator</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-block">
+        <div class="eyebrow">
+          <span class="pulse-dot" id="api-status-dot" aria-hidden="true"></span>
+          <span>SPECDEC-BENCH // TELEMETRY CONSOLE</span>
+        </div>
+        <h1>SpecDec Explorer</h1>
+        <p class="subtitle">
+          Live speculative decoding benchmark telemetry &amp; parametric latency simulator for
+          <code>TheMoonlightLabs/specdec-bench</code>
+        </p>
+      </div>
+
+      <div class="status-cluster">
+        <div class="status-readout">
+          <span class="status-label">API ENDPOINT</span>
+          <span class="status-value mono" id="api-base-label">an-maya-specdec-bench.moonlightlabs.workers.dev</span>
+        </div>
+        <div class="status-readout">
+          <span class="status-label">TELEMETRY SYNC</span>
+          <span class="status-value mono" id="sync-status">Connecting…</span>
+        </div>
+        <button type="button" class="btn btn-secondary" id="refresh-benchmarks-btn" title="Re-fetch GET /benchmarks">
+          <span class="btn-icon" aria-hidden="true">↻</span>
+          <span>Refresh Live Data</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <div class="alert-banner hidden" id="benchmarks-error" role="alert">
+      <div class="alert-content">
+        <strong>Telemetry Fetch Error:</strong>
+        <span id="benchmarks-error-text">Unable to reach /benchmarks.</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-secondary" id="retry-benchmarks-btn">Retry</button>
+    </div>
+
+    <!-- Section 1: Model Configurations -->
+    <section class="panel" aria-labelledby="models-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">01 // MODEL PAIRS</span>
+          <h2 id="models-heading">Target &amp; Draft Configurations</h2>
+        </div>
+        <div class="panel-meta mono" id="benchmark-timestamp">TIMESTAMP: —</div>
+      </div>
+
+      <div class="model-grid" id="model-pairs-grid" role="radiogroup" aria-label="Benchmark model configurations">
+        <div class="skeleton-card">Loading live configurations from GET /benchmarks…</div>
+      </div>
+    </section>
+
+    <!-- Section 2: Domain Benchmarks & Interactive Chart -->
+    <section class="telemetry-layout" aria-labelledby="domains-heading">
+      <div class="panel domain-panel">
+        <div class="panel-header">
+          <div>
+            <span class="section-tag">02 // DOMAIN TELEMETRY</span>
+            <h2 id="domains-heading">Domain Performance Matrix</h2>
+          </div>
+          <span class="panel-meta mono" id="active-pair-pill">—</span>
+        </div>
+        <p class="panel-hint">
+          Select any domain card to inspect its metrics and load its latency &amp; acceptance rate into the Simulator.
+        </p>
+
+        <div class="domain-grid" id="domain-cards-grid">
+          <div class="skeleton-card">Awaiting domain benchmarks…</div>
+        </div>
+      </div>
+
+      <div class="panel chart-panel">
+        <div class="panel-header">
+          <div>
+            <span class="section-tag">03 // COMPARATIVE CHART</span>
+            <h2 id="chart-heading">Throughput vs. Acceptance Rate</h2>
+          </div>
+          <div class="chart-legend" aria-label="Chart series legend">
+            <span class="legend-item">
+              <span class="swatch swatch-base"></span>Base TPS
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-spec"></span>Spec TPS
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-alpha"></span>Acceptance α (%)
+            </span>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="chart-stage">
+          <svg
+            id="benchmark-chart"
+            class="telemetry-svg"
+            viewBox="0 0 760 390"
+            role="img"
+            aria-labelledby="chart-title chart-desc"
+          >
+            <title id="chart-title">Base TPS vs Speculative TPS and Acceptance Rate across domains</title>
+            <desc id="chart-desc">Interactive dual-axis chart comparing baseline tokens per second, speculative tokens per second, and token acceptance rate across code, structured JSON, prose, and reasoning math domains.</desc>
+          </svg>
+          <div class="chart-tooltip hidden" id="chart-tooltip" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Interactive POST /simulate Simulator -->
+    <section class="panel simulator-panel" aria-labelledby="simulator-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">04 // PARAMETRIC SIMULATOR</span>
+          <h2 id="simulator-heading">Live Speculative Decoding Simulator</h2>
+        </div>
+        <div class="preset-bar" id="simulator-presets" aria-label="Quick load domain presets">
+          <span class="preset-label">LOAD PRESET:</span>
+        </div>
+      </div>
+
+      <div class="simulator-grid">
+        <!-- Controls -->
+        <form class="sim-controls" id="simulator-form" novalidate>
+          <div class="control-group">
+            <div class="control-header">
+              <label for="input-target-ms">Target Model Step Latency (<code>target_ms</code>)</label>
+              <div class="control-value-wrap">
+                <input
+                  type="number"
+                  id="num-target-ms"
+                  class="num-input mono"
+                  min="5"
+                  max="100"
+                  step="0.1"
+                  value="28.5"
+                  aria-label="Target latency in milliseconds"
+                />
+                <span class="unit mono">ms</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              id="input-target-ms"
+              name="target_ms"
+              min="5"
+              max="100"
+              step="0.1"
+              value="28.5"
+            />
+            <div class="range-scale mono">
+              <span>5 ms</span>
+              <span>50 ms</span>
+              <span>100 ms</span>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label for="input-draft-ms">Draft Model Step Latency (<code>draft_ms</code>)</label>
+              <div class="control-value-wrap">
+                <input
+                  type="number"
+                  id="num-draft-ms"
+                  class="num-input mono"
+                  min="0.5"
+                  max="30"
+                  step="0.1"
+                  value="4.8"
+                  aria-label="Draft latency in milliseconds"
+                />
+                <span class="unit mono">ms</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              id="input-draft-ms"
+              name="draft_ms"
+              min="0.5"
+              max="30"
+              step="0.1"
+              value="4.8"
+            />
+            <div class="range-scale mono">
+              <span>0.5 ms</span>
+              <span>15 ms</span>
+              <span>30 ms</span>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label for="input-acceptance-rate">Token Acceptance Rate (<code>acceptance_rate</code> α)</label>
+              <div class="control-value-wrap">
+                <input
+                  type="number"
+                  id="num-acceptance-rate"
+                  class="num-input mono"
+                  min="0.05"
+                  max="0.99"
+                  step="0.01"
+                  value="0.74"
+                  aria-label="Acceptance rate from 0.05 to 0.99"
+                />
+                <span class="unit mono" id="acceptance-pct-label">(74%)</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              id="input-acceptance-rate"
+              name="acceptance_rate"
+              min="0.05"
+              max="0.99"
+              step="0.01"
+              value="0.74"
+            />
+            <div class="range-scale mono">
+              <span>0.05 (5%)</span>
+              <span>0.50 (50%)</span>
+              <span>0.99 (99%)</span>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label for="input-gamma">Speculative Lookahead Depth (<code>gamma</code> γ)</label>
+              <div class="control-value-wrap">
+                <input
+                  type="number"
+                  id="num-gamma"
+                  class="num-input mono"
+                  min="1"
+                  max="12"
+                  step="1"
+                  value="5"
+                  aria-label="Gamma speculative lookahead steps"
+                />
+                <span class="unit mono">tokens</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              id="input-gamma"
+              name="gamma"
+              min="1"
+              max="12"
+              step="1"
+              value="5"
+            />
+            <div class="range-scale mono">
+              <span>γ = 1</span>
+              <span>γ = 6</span>
+              <span>γ = 12</span>
+            </div>
+          </div>
+
+          <div class="sim-actions">
+            <button type="submit" class="btn btn-primary" id="run-simulate-btn">
+              Run POST /simulate
+            </button>
+            <button type="button" class="btn btn-secondary" id="reset-sim-btn">
+              Sync Active Pair
+            </button>
+          </div>
+        </form>
+
+        <!-- Live Results -->
+        <div class="sim-results" aria-live="polite">
+          <div class="sim-status-bar">
+            <span class="mono" id="sim-request-status">POST /simulate · Waiting for initial run…</span>
+            <span class="badge" id="sim-beneficial-badge">—</span>
+          </div>
+
+          <div class="alert-banner hidden" id="sim-error" role="alert">
+            <div class="alert-content">
+              <strong>Simulation Error:</strong>
+              <span id="sim-error-text">Failed to reach /simulate.</span>
+            </div>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="hero-metric-card" id="speedup-card">
+              <span class="metric-label">EFFECTIVE SPEEDUP</span>
+              <span class="metric-value mono" id="out-effective-speedup">—</span>
+              <span class="metric-sub mono" id="out-speedup-delta">vs 1.000× baseline</span>
+            </div>
+            <div class="hero-metric-card">
+              <span class="metric-label">SIMULATED SPECULATIVE TPS</span>
+              <span class="metric-value mono accent-cyan" id="out-spec-tps">—</span>
+              <span class="metric-sub mono" id="out-tps-delta">tokens / sec</span>
+            </div>
+          </div>
+
+          <div class="sub-metrics-grid">
+            <div class="sub-metric">
+              <span class="metric-label">BASE TARGET TPS</span>
+              <span class="sub-metric-value mono" id="out-base-tps">—</span>
+            </div>
+            <div class="sub-metric">
+              <span class="metric-label">EXPECTED TOKENS / STEP</span>
+              <span class="sub-metric-value mono" id="out-expected-tokens">—</span>
+            </div>
+            <div class="sub-metric">
+              <span class="metric-label">BREAKEVEN α*</span>
+              <span class="sub-metric-value mono" id="out-breakeven-alpha">—</span>
+            </div>
+            <div class="sub-metric">
+              <span class="metric-label">LATENCY RATIO (T/D)</span>
+              <span class="sub-metric-value mono" id="out-latency-ratio">—</span>
+            </div>
+          </div>
+
+          <!-- Visual Throughput & Breakeven Gauges -->
+          <div class="gauge-stack">
+            <div class="gauge-block">
+              <div class="gauge-header mono">
+                <span>THROUGHPUT COMPARISON</span>
+                <span id="gauge-tps-summary">—</span>
+              </div>
+              <div class="bar-compare">
+                <div class="bar-row">
+                  <span class="bar-tag mono">BASE</span>
+                  <div class="bar-track">
+                    <div class="bar-fill bar-fill-base" id="bar-sim-base"></div>
+                  </div>
+                  <span class="bar-num mono" id="bar-label-base">—</span>
+                </div>
+                <div class="bar-row">
+                  <span class="bar-tag mono">SPEC</span>
+                  <div class="bar-track">
+                    <div class="bar-fill bar-fill-spec" id="bar-sim-spec"></div>
+                  </div>
+                  <span class="bar-num mono" id="bar-label-spec">—</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="gauge-block">
+              <div class="gauge-header mono">
+                <span>ACCEPTANCE α VS. BREAKEVEN THRESHOLD α*</span>
+                <span id="gauge-alpha-margin">—</span>
+              </div>
+              <div class="threshold-track">
+                <div class="threshold-fill" id="threshold-alpha-fill"></div>
+                <div class="threshold-marker" id="threshold-breakeven-marker" title="Breakeven acceptance rate α*">
+                  <span class="marker-label mono" id="marker-alpha-label">α*</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="payload-strip mono">
+            <span class="payload-tag">PAYLOAD</span>
+            <code id="sim-payload-preview">{"target_ms":28.5,"draft_ms":4.8,"acceptance_rate":0.74,"gamma":5}</code>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>SpecDec Explorer · Zero-CDN Aerospace Telemetry UI</span>
+      <span class="mono">Live API: https://an-maya-specdec-bench.moonlightlabs.workers.dev</span>
+    </div>
+  </footer>
+</body>
+</html>
